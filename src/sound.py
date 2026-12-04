@@ -1,8 +1,16 @@
+import os
 import pygame
 class Sound():
 
 
     def __init__(self):
+        # Sans peripherique audio (ex: conteneur Docker), le jeu continue sans son
+        try:
+            pygame.mixer.init()
+        except pygame.error as error:
+            print(f"Audio indisponible, jeu sans son : {error}")
+            os.environ["SDL_AUDIODRIVER"]="dummy"
+            pygame.mixer.init()
         self.music=pygame.mixer.music.load("../sound/level_1_sound.mp3")
         self.music_volume=pygame.mixer.music.set_volume(0.25)
         self.music_play=pygame.mixer.music.play(loops=1)

@@ -1,5 +1,6 @@
 from tkinter import Tk, Canvas, Button, PhotoImage
 from pathlib import Path
+import os
 import pygame
 from game import Game
 
@@ -9,6 +10,9 @@ BASE_DIR = Path(__file__).resolve().parent          # .../src
 PROJECT_DIR = BASE_DIR.parent                       # .../robin-game
 SPRITES_DIR = PROJECT_DIR / "sprites"
 BG_IMAGE = SPRITES_DIR / "robin_alone.png"
+
+# Le jeu charge ses ressources avec des chemins "../..." : on se place dans src/
+os.chdir(BASE_DIR)
 
 
 def run_game():
