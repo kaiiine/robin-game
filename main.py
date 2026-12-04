@@ -37,8 +37,10 @@ async def main():
     screen = pygame.display.set_mode((800, 600))
     pygame.display.set_caption("New Super Robin Bros")
 
-    if await menu(screen):
-        await Game(screen).run()
+    # "Accueil" dans le menu pause ramene ici ; "Jouer" relance une nouvelle partie
+    while await menu(screen):
+        if not await Game(screen).run():
+            break
 
     pygame.quit()
 

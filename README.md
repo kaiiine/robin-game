@@ -2,6 +2,7 @@
 
 Jeu pygame jouable dans le navigateur (compilé en WebAssembly avec
 [pygbag](https://pygame-web.github.io/)). Commandes : flèches ou ZQSD pour se déplacer, flèche du haut, Z ou Espace pour sauter.
+Bouton « Menu » ou Échap : pause, reprendre ou revenir à l'accueil.
 
 ## Tester en local
 

@@ -8,17 +8,20 @@ from sound import Sound
 from player import NPC
 from ui import Button, draw_dialog
 
-# ZQSD en plus des fleches, et Espace en plus de la fleche du haut pour sauter
-LEVEL_KEYS={pygame.K_z:pygame.K_UP,
-            pygame.K_q:pygame.K_LEFT,
-            pygame.K_s:pygame.K_DOWN,
-            pygame.K_d:pygame.K_RIGHT,
-            pygame.K_SPACE:pygame.K_UP}
+# ZQSD en plus des fleches, et Espace en plus de la fleche du haut pour sauter.
+# On lit la position physique des touches (scancode) : dans le navigateur, le code
+# de la touche suit le QWERTY. Les positions W A S D sont Z Q S D en AZERTY.
+SCAN_KEYS={pygame.KSCAN_W:pygame.K_UP,
+           pygame.KSCAN_A:pygame.K_LEFT,
+           pygame.KSCAN_S:pygame.K_DOWN,
+           pygame.KSCAN_D:pygame.K_RIGHT}
 
 class Game :
     def __init__(self,screen):
         pygame.joystick.init()
         self.screen=screen
+        self.paused=False
+        self.menu_button=Button("Menu",(735,35),(100,36))
 
         self.joysticks=[pygame.joystick.Joystick(i) for i in range(pygame.joystick.get_count())]
 
@@ -26,6 +29,7 @@ class Game :
         self.player=Player()
         self.sound=Sound()
         self.pressed1={}
+        self.held=set()    # directions tenues avec ZQSD
         self.pressed2={}
         self.pressed3=[0,0]
         self.pressed4={'button0':False,
@@ -39,10 +43,10 @@ class Game :
 
     def handle_input(self):
         pressed = pygame.key.get_pressed()
-        up = pressed[pygame.K_UP] or pressed[pygame.K_z]
-        left = pressed[pygame.K_LEFT] or pressed[pygame.K_q]
-        down = pressed[pygame.K_DOWN] or pressed[pygame.K_s]
-        right = pressed[pygame.K_RIGHT] or pressed[pygame.K_d]
+        up = pressed[pygame.K_UP] or pygame.K_UP in self.held
+        left = pressed[pygame.K_LEFT] or pygame.K_LEFT in self.held
+        down = pressed[pygame.K_DOWN] or pygame.K_DOWN in self.held
+        right = pressed[pygame.K_RIGHT] or pygame.K_RIGHT in self.held
         if self.map_manager.current_map == 'world_1' or self.map_manager.current_map == 'world_2' :
 
 
@@ -168,15 +172,49 @@ class Game :
             self.player.move_back()
             self.player.update()
         self.map_manager.pending_level=None
+        self.release_keys()
+
+    def release_keys(self):
+        # Les relachements de touches sont perdus pendant la pause
         self.pressed1.clear()
         self.pressed2.clear()
+        self.held.clear()
+        self.pressed3=[0,0]
+        self.pressed4['button0']=False
+        self.jumpy=[0,0]
+
+    def pause_menu(self,events):
+        """Menu pause. Renvoie True si le joueur veut revenir a l'accueil"""
+        resume=Button("Reprendre",(300,320))
+        home=Button("Accueil",(500,320))
+        for event in events:
+            if resume.clicked(event) or event.type==pygame.KEYDOWN and event.key==pygame.K_ESCAPE:
+                self.paused=False
+                self.release_keys()
+            elif home.clicked(event):
+                return True
+        self.map_manager.draw()
+        if self.paused:
+            draw_dialog(self.screen,"Pause",(resume,home))
+        return False
 
     async def run(self):
+                """Renvoie True pour revenir a l'accueil, False pour quitter"""
                 clock=pygame.time.Clock()
                 # Loop oh the game
                 running=True
+                go_home=False
 
                 while running:
+                    if self.paused:
+                        events=pygame.event.get()
+                        go_home=self.pause_menu(events)
+                        running=not go_home and not any(event.type==pygame.QUIT for event in events)
+                        pygame.display.flip()
+                        clock.tick(60)
+                        await asyncio.sleep(0)
+                        continue
+
                     if self.map_manager.pending_level:
                         events=pygame.event.get()
                         running=not any(event.type==pygame.QUIT for event in events)
@@ -190,8 +228,13 @@ class Game :
                     self.handle_input()
                     self.update()
                     self.map_manager.draw()
+                    self.menu_button.draw(self.screen)
                     pygame.display.flip()
                     for event in pygame.event.get():
+                        if self.menu_button.clicked(event) or event.type==pygame.KEYDOWN and event.key==pygame.K_ESCAPE:
+                            self.paused=True
+                            continue
+
                         if event.type==pygame.QUIT:
                             running=False    
 
@@ -240,9 +283,17 @@ class Game :
                                 self.pressed3[event.axis]=event.value
 
 
+                        if event.type in (pygame.KEYDOWN,pygame.KEYUP):
+                            key=SCAN_KEYS.get(event.scancode,event.key)
+                            if event.scancode in SCAN_KEYS:
+                                if event.type==pygame.KEYDOWN:
+                                    self.held.add(key)
+                                else:
+                                    self.held.discard(key)
+                            if event.scancode==pygame.KSCAN_SPACE:
+                                key=pygame.K_UP
+
                         if self.map_manager.current_map == 'level_1' or self.map_manager.current_map == 'level_2' :
-                            if event.type in (pygame.KEYDOWN,pygame.KEYUP):
-                                key=LEVEL_KEYS.get(event.key,event.key)
 
                             if event.type ==pygame.KEYDOWN:
 
@@ -275,3 +326,4 @@ class Game :
                     # Rend la main au navigateur a chaque image
                     await asyncio.sleep(0)
 
+                return go_home
