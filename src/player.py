@@ -1,4 +1,5 @@
 import pygame
+import physics
 from animation import AnimateSprite
 
 class Entity(AnimateSprite):
@@ -68,6 +69,18 @@ class Entity(AnimateSprite):
 class Player(Entity):
     def __init__(self):
         super().__init__('robin',0,0)
+        physics.reset(self)
+
+    def animate(self,direction):
+        """Image du personnage dans les niveaux"""
+        if not direction:
+            return
+        name='right' if direction>0 else 'left'
+        if self.on_ground and abs(self.vx)>0.2:
+            self.change_animation(name)
+        else:
+            self.image=self.images[name][1]
+            self.image.set_colorkey((0,0,0))
 
 
 
@@ -119,6 +132,7 @@ class NPC(Entity):
 
     def teleport_spawn0(self):
         location=self.points[0]
+        self.current_point=0
         self.position[0]=location.x
         self.position[1]=location.y
         self.save_location()

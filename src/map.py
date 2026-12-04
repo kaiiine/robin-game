@@ -2,6 +2,7 @@ from dataclasses import dataclass
 import pygame,pytmx,pyscroll
 from player import NPC
 from sound import Sound
+import physics
 
 
 
@@ -27,12 +28,11 @@ class Map:
 
 
 class MapManager:
-    def  __init__(self,screen,player,sound,pressed2):
+    def  __init__(self,screen,player,sound):
         self.maps={}
         self.screen=screen
         self.player=player
         self.sound=sound
-        self.pressed2=pressed2
         self.move_forward={"move":False}
         self.pending_level=None
         self.current_map="world_1"
@@ -85,110 +85,89 @@ class MapManager:
                     self.teleport_player(portals.teleport_point)
 
 
+    def is_level(self):
+        return self.current_map in ('level_1','level_2')
+
     def check_collision(self):
-        if self.current_map=='world_1' or self.current_map=='world_2':
-            #Collisions
-            for sprite in self.get_group().sprites():
-                if sprite.feet.collidelist(self.get_walls()) >-1:
-                    sprite.move_back()
+        """Carte de choix des niveaux (world_1 et world_2)"""
+        for sprite in self.get_group().sprites():
+            if sprite.feet.collidelist(self.get_walls()) >-1:
+                sprite.move_back()
 
-                if sprite.feet.collidelist(self.get_level()) <= -1:
-                    self.go_portal()
-                if sprite.feet.collidelist(self.get_level()) > -1 :
-                    for obj in self.get_map().tmx_data.objects:
-                        if obj.name=="enter.level_1":
-                            self.text_level(1)
-                        elif obj.name=="enter.level_2":
-                            self.text_level(2)
+            if sprite.feet.collidelist(self.get_level()) <= -1:
+                self.go_portal()
+            if sprite.feet.collidelist(self.get_level()) > -1 :
+                for obj in self.get_map().tmx_data.objects:
+                    if obj.name=="enter.level_1":
+                        self.text_level(1)
+                    elif obj.name=="enter.level_2":
+                        self.text_level(2)
 
+    # ---------- Niveaux : plateforme ----------
 
-        elif self.current_map=='level_1' or self.current_map=='level_2':
-            for sprite in self.get_group().sprites():
-                if sprite==self.player:
+    def get_npcs(self,name):
+        return [npc for npc in self.get_map().npc if npc.name==name]
 
+    def reset_log(self):
+        self.move_forward["move"]=False
+        for log in self.get_npcs('buche'):
+            log.teleport_spawn0()
+            log.update()
 
-                    if self.current_map=='level_1':        
+    def die(self):
+        self.sound.mario_death.play()
+        self.reset_log()
+        self.teleport_player(f'spawn.enter.{self.current_map}')
+        self.player.update()
 
-                        if sprite.feet.collidelist(self.get_walls())<=-1:        #Gravity setting for level_1
-                            sprite.move_gravity()
+    def update_level(self,controls):
+        level=self.get_map()
+        player=self.player
 
-                        if sprite.feet.collidelist(self.get_bad())>-1:          #Bad setting for level_1
-                            self.sound.mario_death.play()
-                            self.teleport_player(f'spawn.enter.{self.current_map}')
+        # Les ennemis et la buche bougent en premier
+        floors=[(r.left,r.top,r.right,None) for r in level.walls+level.blockade]
+        for npc in level.npc:
+            before=list(npc.position)
+            if npc.name=='buche':
+                npc.speed=0.3 if npc.feet.collidelist(level.walls)>-1 else 1
+                if self.move_forward["move"]:
+                    npc.move()
+                # le personnage pose sur la buche est transporte avec elle
+                if player.ground is npc:
+                    physics.move_x(player,npc.position[0]-before[0],level.blockade)
+                    player.position[1]+=npc.position[1]-before[1]
+                x,y=npc.position
+                floors.append((x,y+physics.BOTTOM-physics.FEET_HEIGHT,x+32,npc))
+            else:
+                npc.speed=2 if npc.name in ('paul','paul1') else 1
+                npc.move()
 
-                    if self.current_map=='level_2':   
-                                                      
-                        if sprite.feet.collidelist(self.get_walls()) <=-1:      #Gravity setting for level_2
-                            for sprites in self.get_group().sprites():
-                                if type(sprites) is NPC:
-                                    if sprites.name=='buche':
-                                        if sprites.feet.colliderect(self.player.rect):
-                                            None
-                                        else:
-                                            sprite.move_gravity()
+        if physics.step(player,*controls,floors,level.blockade,level.ceiling):
+            self.sound.mario_jump.play()
+        if player.ground is not None:
+            self.move_forward["move"]=True
 
+        self.get_group().update()
 
-                        for sprites in self.get_group().sprites():
-                            if type(sprites) is NPC:
-                                if sprites.name=='buche':
-                                    if sprite.feet.collidelist(self.get_bad())>-1:      #Bad setting for level_2
-                                        self.sound.mario_death.play()
-                                        sprites.teleport_spawn0()
-                                        self.move_forward["move"]=False
-                                        self.teleport_player(f'spawn.enter.{self.current_map}')
+        # Pieges et ennemis
+        if player.feet.collidelist(level.bad)>-1:
+            return self.die()
+        for npc in level.npc:
+            if npc.name!='buche' and npc.feet.colliderect(player.rect):
+                return self.die()
 
-
-                    
-                    if sprite.feet.collidelist(self.get_map().blockade)>-1:
-                        if sprite.feet.collidelist(self.get_walls())>-1:
-                            sprite.move_back()
-                        else:
-                            sprite.move_back()
-                            sprite.move_gravity()
-                    if sprite.feet.collidelist(self.get_level()) > -1 :
-                        self.go_portal()
-                    
-
-    
-
-                if type(sprite) is NPC:
-                    if sprite.name=='boss':
-                        if sprite.feet.colliderect(self.player.rect):
-                            self.sound.mario_death.play()
-                            self.teleport_player(f'spawn.enter.{self.current_map}')
-                    if sprite.name=='boss1':
-                        if sprite.feet.colliderect(self.player.rect):
-                            self.sound.mario_death.play()
-                            self.teleport_player(f'spawn.enter.{self.current_map}')
-                    if sprite.name=='paul':
-                        sprite.speed=2
-                        if sprite.feet.colliderect(self.player.rect):
-                            self.sound.mario_death.play()
-                            self.teleport_player(f'spawn.enter.{self.current_map}')
-                    if sprite.name=='paul1':
-                        sprite.speed=2
-                        if sprite.feet.colliderect(self.player.rect):
-                            self.sound.mario_death.play()
-                            self.teleport_player(f'spawn.enter.{self.current_map}')
-                    if sprite.name=='buche':
-                        sprite.speed=1
-                        for sprites in self.get_group().sprites():
-                            if type(sprites) is NPC:
-                                if sprites.name!='buche':
-                                    if sprites.feet.colliderect(self.player.rect):
-                                        sprite.teleport_spawn0()
-                                        self.move_forward["move"]=False
-                        if sprite.feet.collidelist(self.get_walls())>-1:
-                            sprite.speed=0.3
-                        
-                            
-                        
-                
-
-                
-
-
-
+        # Zones de sortie, et zone sous la carte (chute)
+        zone=player.feet.collidelist(level.level)
+        lowest=max(r.bottom for r in level.walls+level.blockade)
+        if zone>-1:
+            name=self.current_map
+            self.reset_log()
+            self.go_portal()
+            if self.current_map==name:
+                self.sound.mario_death.play()
+            player.update()
+        elif player.position[1]>lowest+250:
+            self.die()
 
     def text_level(self,num):
         # La question est affichee par la boucle de jeu (Game.ask_level)
@@ -199,6 +178,7 @@ class MapManager:
         self.player.position[0]=point.x
         self.player.position[1]=point.y
         self.player.save_location()
+        physics.reset(self.player)
 
     """
     def teleport_teleporter(self):
@@ -286,27 +266,9 @@ class MapManager:
         self.get_group().draw(self.screen)
         self.get_group().center(self.player.rect.center)
 
-    def update2(self):
-        self.get_group().update()
-        self.check_collision()
-
-        #for npcs in self.get_map().npc:
-            #npcs.move()
-
-        for sprite in self.get_group().sprites():
-            if type(sprite) is NPC:
-                if sprite.name!="buche":
-                    sprite.move()
-                if sprite.name=="buche":
-                    if self.player.feet.collidelist(self.get_level())>-1:
-                        sprite.teleport_spawn0()
-                        self.move_forward["move"]=False
-                    if self.move_forward["move"]==True:
-                        sprite.move()
-                    if self.player.feet.colliderect(sprite):
-                        self.move_forward["move"]=True
-
-        
-
-
-                
+    def update2(self,controls):
+        if self.is_level():
+            self.update_level(controls)
+        else:
+            self.get_group().update()
+            self.check_collision()

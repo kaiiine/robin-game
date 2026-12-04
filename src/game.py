@@ -5,7 +5,6 @@ import pyscroll
 from player import Player
 from map import MapManager
 from sound import Sound
-from player import NPC
 from ui import Button, draw_dialog
 
 # ZQSD en plus des fleches, et Espace en plus de la fleche du haut pour sauter.
@@ -28,18 +27,12 @@ class Game :
         #Generate a player
         self.player=Player()
         self.sound=Sound()
-        self.pressed1={}
         self.held=set()    # directions tenues avec ZQSD
-        self.pressed2={}
+        self.jump_pressed=False
+        self.controls=(0,False,False,False)    # direction, saut tenu, saut appuye, course
         self.pressed3=[0,0]
-        self.pressed4={'button0':False,
-                       'button2':False,
-                       'button2':False,
-                       'button3':False
-                       }
-        self.map_manager=MapManager(self.screen,self.player,self.sound,self.pressed2)
-        self.jumpy=[0,0]
-        
+        self.pressed4={'button0':False,'button2':False}
+        self.map_manager=MapManager(self.screen,self.player,self.sound)
 
     def handle_input(self):
         pressed = pygame.key.get_pressed()
@@ -86,68 +79,18 @@ class Game :
                 self.player.change_animation('left')
 
 
-        elif self.map_manager.current_map == 'level_1' or self.map_manager.current_map == 'level_2' :
-
-            
-            if self.pressed1.get(pygame.K_RIGHT) or self.pressed3[0]==1:
-                self.player.move_right()
-                self.player.change_animation('right')
-            elif self.pressed1.get(pygame.K_LEFT) or self.pressed3[0]==(-1.000030518509476):
-                self.player.move_left()
-                self.player.change_animation('left') 
-     
-            if self.pressed2.get(pygame.K_UP):
-                if self.map_manager.current_map=='level_1':
-                    self.check_jump()
-                if self.map_manager.current_map=='level_2':
-                    self.check_jump2()
-                
-                    
-                
-
-            
-            
-            
-            if self.pressed4['button0']==True:
-
-                if self.map_manager.current_map=='level_1':
-                    self.check_jump()
-                if self.map_manager.current_map=='level_2':
-                    self.check_jump2()
-
-            elif self.pressed4['button0']==True and self.player.feet.collidelist(self.map_manager.get_map().blockade) >-1:
-                self.pressed4['button0']=True
-
-
-    def check_jump(self):
-        if self.player.feet.collidelist(self.map_manager.get_walls())>-1:
-            self.jumpy[0]=self.player.position[1]
-            self.jumpy[1]=0
-        self.player.move_up_2()
-        if self.player.feet.collidelist(self.map_manager.get_walls())<=-1:
-            self.jumpy[1]=self.player.position[1]
-            if abs(self.jumpy[0]-self.jumpy[1])>84 or self.player.feet.collidelist(self.map_manager.get_map().blockade)>-1:
-                self.pressed2[1073741906]=False
-                self.pressed4['button0']=False
-
-    def check_jump2(self):
-        for sprite in self.map_manager.get_group().sprites():
-            if type(sprite) is NPC:
-                if sprite.name=='buche':
-                    if self.player.feet.collidelist(self.map_manager.get_walls())>-1 or sprite.feet.colliderect(self.player.rect):
-                        self.jumpy[0]=self.player.position[1]
-                        self.jumpy[1]=0
-                    self.player.move_up_2()
-                    if self.player.feet.collidelist(self.map_manager.get_walls())<=-1 or not sprite.feet.colliderect(self.player.rect):
-                        self.jumpy[1]=self.player.position[1]
-                        if abs(self.jumpy[0]-self.jumpy[1])>84 or self.player.feet.collidelist(self.map_manager.get_map().blockade)>-1:
-                            self.pressed2[1073741906]=False
-                            self.pressed4['button0']=False
+        elif self.map_manager.is_level():
+            stick=self.pressed3[0]
+            direction=int(bool(right) or stick>0.5)-int(bool(left) or stick<-0.5)
+            jump=bool(up or pressed[pygame.K_SPACE] or self.pressed4['button0'])
+            run=bool(pressed[pygame.K_LSHIFT] or pressed[pygame.K_RSHIFT] or self.pressed4['button2'])
+            self.controls=(direction,jump,self.jump_pressed,run)
+            self.jump_pressed=False
+            self.player.animate(direction)
 
 
     def update(self):
-        self.map_manager.update2()
-    
+        self.map_manager.update2(self.controls)
 
 
     def ask_level(self,events):
@@ -176,12 +119,11 @@ class Game :
 
     def release_keys(self):
         # Les relachements de touches sont perdus pendant la pause
-        self.pressed1.clear()
-        self.pressed2.clear()
         self.held.clear()
+        self.jump_pressed=False
+        self.controls=(0,False,False,False)
         self.pressed3=[0,0]
-        self.pressed4['button0']=False
-        self.jumpy=[0,0]
+        self.pressed4={'button0':False,'button2':False}
 
     def pause_menu(self,events):
         """Menu pause. Renvoie True si le joueur veut revenir a l'accueil"""
@@ -239,89 +181,27 @@ class Game :
                             running=False    
 
 
-                        elif event.type==pygame.JOYBUTTONDOWN:
-
-                            if self.player.feet.collidelist(self.map_manager.get_walls()) <=-1:
-                                self.pressed4['button0']=False
-                                self.pressed4['button1']=False
-                                self.pressed4['button2']=False
-                                self.pressed4['button3']=False
-
-                            elif abs(self.jumpy[0]-self.jumpy[1])<=84:
-                                if pygame.joystick.Joystick(0).get_button(0):
-                                    self.pressed4['button0']=True
-                                    if self.map_manager.current_map=='level_1' or self.map_manager.current_map=='level_2':
-                                        self.sound.mario_jump.play()
-                                elif pygame.joystick.Joystick(0).get_button(1):
-                                    self.pressed4['button1']=True
-                                elif pygame.joystick.Joystick(0).get_button(2):
-                                    self.pressed4['button2']=True
-                                elif pygame.joystick.Joystick(0).get_button(3):
-                                    self.pressed4['button3']=True
-
-                                if self.player.feet.collidelist(self.map_manager.get_level())>-1:
-                                    if pygame.joystick.Joystick(0).get_button(0):
-                                        lambda:[self.map_manager.go_portal()]
-
-                            for sprites in self.map_manager.get_group().sprites(): 
-                                if type(sprites) is NPC:
-                                        if sprites.name=='buche':
-                                            if sprites.feet.colliderect(self.player.rect):
-                                                self.pressed4['button0']=True
-                                                if self.map_manager.current_map=='level_1' or self.map_manager.current_map=='level_2':
-                                                    self.sound.mario_jump.play()
-
-                        elif event.type==pygame.JOYBUTTONUP:
-                            self.pressed4['button0']=False
-                            self.pressed4['button1']=False
-                            self.pressed4['button2']=False
-                            self.pressed4['button3']=False
-                            self.jumpy=[0,0]
+                        elif event.type in (pygame.JOYBUTTONDOWN,pygame.JOYBUTTONUP):
+                            down=event.type==pygame.JOYBUTTONDOWN
+                            if event.button in (0,2):
+                                self.pressed4[f'button{event.button}']=down
+                            if event.button==0 and down:
+                                self.jump_pressed=True
 
                         elif event.type==pygame.JOYAXISMOTION:
                             if event.axis<2:
                                 self.pressed3[event.axis]=event.value
 
-
-                        if event.type in (pygame.KEYDOWN,pygame.KEYUP):
+                        elif event.type in (pygame.KEYDOWN,pygame.KEYUP):
                             key=SCAN_KEYS.get(event.scancode,event.key)
                             if event.scancode in SCAN_KEYS:
                                 if event.type==pygame.KEYDOWN:
                                     self.held.add(key)
                                 else:
                                     self.held.discard(key)
-                            if event.scancode==pygame.KSCAN_SPACE:
-                                key=pygame.K_UP
+                            if event.type==pygame.KEYDOWN and (key==pygame.K_UP or event.scancode==pygame.KSCAN_SPACE):
+                                self.jump_pressed=True
 
-                        if self.map_manager.current_map == 'level_1' or self.map_manager.current_map == 'level_2' :
-
-                            if event.type ==pygame.KEYDOWN:
-
-                                self.pressed1[key]=True
-
-                                if self.player.feet.collidelist(self.map_manager.get_walls()) <=-1:
-                                    self.pressed2[key]=False
-                                    
-
-
-                                elif abs(self.jumpy[0]-self.jumpy[1])<=84:
-                                    self.sound.mario_jump.play()
-                                    self.pressed2[key]=True
-                                
-                                for sprites in self.map_manager.get_group().sprites():
-                                    if type(sprites) is NPC:
-                                        if sprites.name=='buche':
-                                            if sprites.feet.colliderect(self.player.rect):
-                                                self.pressed2[key]=True
-
-                            elif event.type==pygame.KEYUP:
-                                self.pressed1[key]=False
-                                self.pressed2[key]=False
-                                self.jumpy=[0,0]
-
-                            
-
-    
                     clock.tick(60)
                     # Rend la main au navigateur a chaque image
                     await asyncio.sleep(0)

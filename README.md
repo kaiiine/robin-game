@@ -1,7 +1,8 @@
 # robin-game
 
 Jeu pygame jouable dans le navigateur (compilé en WebAssembly avec
-[pygbag](https://pygame-web.github.io/)). Commandes : flèches ou ZQSD pour se déplacer, flèche du haut, Z ou Espace pour sauter.
+[pygbag](https://pygame-web.github.io/)). Commandes : flèches ou ZQSD pour se déplacer, flèche du haut, Z ou Espace pour sauter
+(appui bref : petit saut, appui long : grand saut). Maj pour courir.
 Bouton « Menu » ou Échap : pause, reprendre ou revenir à l'accueil.
 
 ## Tester en local
