@@ -5,17 +5,18 @@ Unites : pixels de la carte, par image (60 images par seconde).
 
 # Course
 WALK_SPEED = 2.0
-RUN_SPEED = 3.0
-ACCELERATION = 0.10
-FRICTION = 0.12     # quand on lache la direction, au sol
-SKID = 0.22         # demi-tour
+RUN_SPEED = 2.6
+ACCELERATION = 0.30
+FRICTION = RUN_SPEED    # au sol, sans direction : arret net, pas de glissade
+AIR_FRICTION = 0.10     # en l'air, direction lachee : on perd son elan
+SKID = 0.50             # demi-tour
 
 # Saut
-JUMP_SPEED = 4.7
-RUN_JUMP_SPEED = 5.1    # avec de l'elan on saute plus haut
-GRAVITY_HOLD = 0.13     # tant qu'on monte en gardant la touche : grand saut
-GRAVITY = 0.4375        # touche lachee ou en train de tomber : petit saut
-MAX_FALL = 4.5
+JUMP_SPEED = 7.35
+RUN_JUMP_SPEED = 7.65   # avec de l'elan on saute un peu plus haut
+GRAVITY_HOLD = 0.31     # tant qu'on monte en gardant la touche : grand saut
+GRAVITY = 0.85          # touche lachee ou en train de tomber : petit saut
+MAX_FALL = 6.0
 COYOTE_FRAMES = 5       # saut encore possible juste apres avoir quitte un bord
 BUFFER_FRAMES = 6       # saut demande juste avant d'atterrir
 
@@ -77,8 +78,8 @@ def step(body, direction, jump_held, jump_pressed, run, floors, blockades, ceili
             body.vx = approach(body.vx, direction * max_speed, ACCELERATION)
         elif body.on_ground:
             body.vx = approach(body.vx, direction * max_speed, FRICTION)
-    elif body.on_ground:
-        body.vx = approach(body.vx, 0.0, FRICTION)
+    else:
+        body.vx = approach(body.vx, 0.0, FRICTION if body.on_ground else AIR_FRICTION)
     if body.vx:
         move_x(body, body.vx, blockades)
 
@@ -87,7 +88,7 @@ def step(body, direction, jump_held, jump_pressed, run, floors, blockades, ceili
     body.buffer = BUFFER_FRAMES if jump_pressed else max(body.buffer - 1, 0)
     jumped = False
     if body.buffer and body.coyote:
-        body.vy = -(RUN_JUMP_SPEED if abs(body.vx) > WALK_SPEED + 0.4 else JUMP_SPEED)
+        body.vy = -(RUN_JUMP_SPEED if abs(body.vx) > WALK_SPEED + 0.3 else JUMP_SPEED)
         body.buffer = body.coyote = 0
         jumped = True
 
@@ -118,6 +119,8 @@ def step(body, direction, jump_held, jump_pressed, run, floors, blockades, ceili
             body.vy = 0.0
             body.on_ground = True
             body.ground = landing[3]
+            if not direction:
+                body.vx = 0.0
 
     body.position[1] = new_y
     return jumped
