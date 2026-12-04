@@ -2,7 +2,6 @@ from dataclasses import dataclass
 import pygame,pytmx,pyscroll
 from player import NPC
 from sound import Sound
-from tkinter import *
 
 
 
@@ -34,7 +33,8 @@ class MapManager:
         self.player=player
         self.sound=sound
         self.pressed2=pressed2
-        self.move_forward={"move":FALSE}
+        self.move_forward={"move":False}
+        self.pending_level=None
         self.current_map="world_1"
         self.register_map("world_1",portal=[
             Portal(from_world='world_1',origin_point='enter.level_1',target_world='level_1',teleport_point='spawn.enter.level_1'),
@@ -95,7 +95,7 @@ class MapManager:
                 if sprite.feet.collidelist(self.get_level()) <= -1:
                     self.go_portal()
                 if sprite.feet.collidelist(self.get_level()) > -1 :
-                    for obj in pytmx.util_pygame.load_pygame(f"../map/{self.current_map}.tmx"):
+                    for obj in self.get_map().tmx_data.objects:
                         if obj.name=="enter.level_1":
                             self.text_level(1)
                         elif obj.name=="enter.level_2":
@@ -134,7 +134,7 @@ class MapManager:
                                     if sprite.feet.collidelist(self.get_bad())>-1:      #Bad setting for level_2
                                         self.sound.mario_death.play()
                                         sprites.teleport_spawn0()
-                                        self.move_forward["move"]=FALSE
+                                        self.move_forward["move"]=False
                                         self.teleport_player(f'spawn.enter.{self.current_map}')
 
 
@@ -155,12 +155,10 @@ class MapManager:
                     if sprite.name=='boss':
                         if sprite.feet.colliderect(self.player.rect):
                             self.sound.mario_death.play()
-                            pygame.event.wait(20)
                             self.teleport_player(f'spawn.enter.{self.current_map}')
                     if sprite.name=='boss1':
                         if sprite.feet.colliderect(self.player.rect):
                             self.sound.mario_death.play()
-                            pygame.event.wait(20)
                             self.teleport_player(f'spawn.enter.{self.current_map}')
                     if sprite.name=='paul':
                         sprite.speed=2
@@ -179,9 +177,8 @@ class MapManager:
                                 if sprites.name!='buche':
                                     if sprites.feet.colliderect(self.player.rect):
                                         sprite.teleport_spawn0()
-                                        self.move_forward["move"]=FALSE
+                                        self.move_forward["move"]=False
                         if sprite.feet.collidelist(self.get_walls())>-1:
-                            print("hello")
                             sprite.speed=0.3
                         
                             
@@ -194,16 +191,8 @@ class MapManager:
 
 
     def text_level(self,num):
-        window=Tk()
-        window.bind('<Escape>',lambda e: window.destroy())
-        label=Label(window,text=f"Souhaitez-vous entrer dans le monde {num}",font =("Cambria", 12))
-        window.geometry("300x150+715+250")
-        button_1=Button(window, text="Yes",font =("Cambria", 9),command=lambda:[self.go_portal(),window.destroy()])
-        button_2=Button(window, text="No",font =("Cambria",9),command=lambda:[self.player.move_back(),window.destroy()])
-        label.place(x=10,y=50)
-        button_1.place(x=30,y=80)
-        button_2.place(x=225,y=80)
-        window.mainloop()
+        # La question est affichee par la boucle de jeu (Game.ask_level)
+        self.pending_level=num
 
     def teleport_player(self,name):
         point=self.get_object(name)
@@ -311,11 +300,11 @@ class MapManager:
                 if sprite.name=="buche":
                     if self.player.feet.collidelist(self.get_level())>-1:
                         sprite.teleport_spawn0()
-                        self.move_forward["move"]=FALSE
-                    if self.move_forward["move"]==YES:
+                        self.move_forward["move"]=False
+                    if self.move_forward["move"]==True:
                         sprite.move()
                     if self.player.feet.colliderect(sprite):
-                        self.move_forward["move"]=YES
+                        self.move_forward["move"]=True
 
         
 

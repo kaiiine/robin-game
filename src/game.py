@@ -1,4 +1,4 @@
-from tkinter import *
+import asyncio
 import pygame
 import pytmx
 import pyscroll
@@ -6,17 +6,21 @@ from player import Player
 from map import MapManager
 from sound import Sound
 from player import NPC
+from ui import Button, draw_dialog
+
+# ZQSD en plus des fleches, et Espace en plus de la fleche du haut pour sauter
+LEVEL_KEYS={pygame.K_z:pygame.K_UP,
+            pygame.K_q:pygame.K_LEFT,
+            pygame.K_s:pygame.K_DOWN,
+            pygame.K_d:pygame.K_RIGHT,
+            pygame.K_SPACE:pygame.K_UP}
 
 class Game :
-    def __init__(self):
+    def __init__(self,screen):
         pygame.joystick.init()
-        # Create window
-        self.screen=pygame.display.set_mode((800,600),pygame.RESIZABLE)
-        pygame.display.set_caption("New Super Robin& Bros")
+        self.screen=screen
 
         self.joysticks=[pygame.joystick.Joystick(i) for i in range(pygame.joystick.get_count())]
-        self.sound=Sound()
-        
 
         #Generate a player
         self.player=Player()
@@ -35,41 +39,45 @@ class Game :
 
     def handle_input(self):
         pressed = pygame.key.get_pressed()
+        up = pressed[pygame.K_UP] or pressed[pygame.K_z]
+        left = pressed[pygame.K_LEFT] or pressed[pygame.K_q]
+        down = pressed[pygame.K_DOWN] or pressed[pygame.K_s]
+        right = pressed[pygame.K_RIGHT] or pressed[pygame.K_d]
         if self.map_manager.current_map == 'world_1' or self.map_manager.current_map == 'world_2' :
 
 
 
-            if pressed[pygame.K_UP] and pressed[pygame.K_RIGHT] or (self.pressed3[1]<0 and abs(1-self.pressed3[1])>=1.5 and self.pressed3[0]>0 and abs(1-self.pressed3[0])<=0.3):
+            if up and right or (self.pressed3[1]<0 and abs(1-self.pressed3[1])>=1.5 and self.pressed3[0]>0 and abs(1-self.pressed3[0])<=0.3):
                 self.player.move_ur()
                 self.player.change_animation('right')
 
-            elif pressed[pygame.K_UP] and pressed[pygame.K_LEFT] or (self.pressed3[1]<0 and abs(1-self.pressed3[1])>=1.5 and self.pressed3[0]<0 and abs(1-self.pressed3[0])>=1.5):
+            elif up and left or (self.pressed3[1]<0 and abs(1-self.pressed3[1])>=1.5 and self.pressed3[0]<0 and abs(1-self.pressed3[0])>=1.5):
                 self.player.move_ul()
                 self.player.change_animation('left')
 
-            elif pressed[pygame.K_DOWN] and pressed[pygame.K_RIGHT] or (self.pressed3[1]>0 and abs(self.pressed3[1]-1)<=0.3 and self.pressed3[0]>0 and abs(1-self.pressed3[0])<=0.3):
+            elif down and right or (self.pressed3[1]>0 and abs(self.pressed3[1]-1)<=0.3 and self.pressed3[0]>0 and abs(1-self.pressed3[0])<=0.3):
                 self.player.move_dr()
                 self.player.change_animation('right')
             
-            elif pressed[pygame.K_DOWN] and pressed[pygame.K_LEFT] or (self.pressed3[1]>0 and abs(self.pressed3[1]-1)<=0.3 and self.pressed3[0]<0 and abs(1-self.pressed3[0])>=1.5):
+            elif down and left or (self.pressed3[1]>0 and abs(self.pressed3[1]-1)<=0.3 and self.pressed3[0]<0 and abs(1-self.pressed3[0])>=1.5):
                 self.player.move_dl()
                 self.player.change_animation('left')
 
-            elif pressed[pygame.K_UP] or self.pressed3[1]<0 and abs(1-self.pressed3[1])>=1.5:
+            elif up or self.pressed3[1]<0 and abs(1-self.pressed3[1])>=1.5:
                 self.player.move_up()
                 self.player.change_animation('up')
 
-            elif pressed[pygame.K_DOWN] or self.pressed3[1]>0 and abs(self.pressed3[1]-1)<=0.3:
+            elif down or self.pressed3[1]>0 and abs(self.pressed3[1]-1)<=0.3:
                 self.player.move_down()
                 self.player.change_animation('down')
 
 
-            elif pressed[pygame.K_RIGHT] or self.pressed3[0]>0 and abs(1-self.pressed3[0])<=0.3:
+            elif right or self.pressed3[0]>0 and abs(1-self.pressed3[0])<=0.3:
                 self.player.move_right()
                 self.player.change_animation('right')
 
 
-            elif pressed[pygame.K_LEFT] or self.pressed3[0]<0 and abs(1-self.pressed3[0])>=1.5:
+            elif left or self.pressed3[0]<0 and abs(1-self.pressed3[0])>=1.5:
                 self.player.move_left()
                 self.player.change_animation('left')
 
@@ -138,12 +146,46 @@ class Game :
     
 
 
-    def run(self):
+    def ask_level(self,events):
+        """Fenetre "entrer dans le monde ?" : le jeu est en pause tant qu'elle est ouverte"""
+        yes=Button("Oui (O)",(300,320))
+        no=Button("Non (N)",(500,320))
+        answer=None
+        for event in events:
+            if yes.clicked(event) or event.type==pygame.KEYDOWN and event.key in (pygame.K_o,pygame.K_y,pygame.K_RETURN):
+                answer=True
+            elif no.clicked(event) or event.type==pygame.KEYDOWN and event.key in (pygame.K_n,pygame.K_ESCAPE):
+                answer=False
+
+        if answer is None:
+            self.map_manager.draw()
+            draw_dialog(self.screen,f"Souhaitez-vous entrer dans le monde {self.map_manager.pending_level} ?",(yes,no))
+            return
+
+        if answer:
+            self.map_manager.go_portal()
+        else:
+            self.player.move_back()
+            self.player.update()
+        self.map_manager.pending_level=None
+        self.pressed1.clear()
+        self.pressed2.clear()
+
+    async def run(self):
                 clock=pygame.time.Clock()
                 # Loop oh the game
                 running=True
 
                 while running:
+                    if self.map_manager.pending_level:
+                        events=pygame.event.get()
+                        running=not any(event.type==pygame.QUIT for event in events)
+                        self.ask_level(events)
+                        pygame.display.flip()
+                        clock.tick(60)
+                        await asyncio.sleep(0)
+                        continue
+
                     self.player.save_location()
                     self.handle_input()
                     self.update()
@@ -199,34 +241,37 @@ class Game :
 
 
                         if self.map_manager.current_map == 'level_1' or self.map_manager.current_map == 'level_2' :
+                            if event.type in (pygame.KEYDOWN,pygame.KEYUP):
+                                key=LEVEL_KEYS.get(event.key,event.key)
+
                             if event.type ==pygame.KEYDOWN:
 
-                                self.pressed1[event.key]=True
+                                self.pressed1[key]=True
 
                                 if self.player.feet.collidelist(self.map_manager.get_walls()) <=-1:
-                                    self.pressed2[event.key]=False
+                                    self.pressed2[key]=False
                                     
 
 
                                 elif abs(self.jumpy[0]-self.jumpy[1])<=84:
                                     self.sound.mario_jump.play()
-                                    self.pressed2[event.key]=True
+                                    self.pressed2[key]=True
                                 
                                 for sprites in self.map_manager.get_group().sprites():
                                     if type(sprites) is NPC:
                                         if sprites.name=='buche':
                                             if sprites.feet.colliderect(self.player.rect):
-                                                self.pressed2[event.key]=True
+                                                self.pressed2[key]=True
 
                             elif event.type==pygame.KEYUP:
-                                self.pressed1[event.key]=False
-                                self.pressed2[event.key]=False
+                                self.pressed1[key]=False
+                                self.pressed2[key]=False
                                 self.jumpy=[0,0]
 
                             
 
     
                     clock.tick(60)
-
-                pygame.quit()
+                    # Rend la main au navigateur a chaque image
+                    await asyncio.sleep(0)
 
