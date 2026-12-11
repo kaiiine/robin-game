@@ -9,8 +9,13 @@
     vm_name: vm2
     vm_size: Standard_B2ats_v2
     admin_user: azureuser
-    ssh_key_file: ~/.ssh/id_vm2
-    ssh_public_key: "{{ lookup('file', ssh_key_file + '.pub') }}"
+    # Mot de passe demandé au lancement (voir vars_prompt) ou passé via -e / Ansible Vault
+    # Azure exige 12 à 123 caractères avec 3 types parmi : minuscule, majuscule, chiffre, caractère spécial
+
+  vars_prompt:
+    - name: admin_password
+      prompt: "Mot de passe administrateur de la VM"
+      private: true
 
   tasks:
     - name: Réseau virtuel
@@ -75,10 +80,8 @@
         location: "{{ location }}"
         vm_size: "{{ vm_size }}"
         admin_username: "{{ admin_user }}"
-        ssh_password_enabled: false
-        ssh_public_keys:
-          - path: "/home/{{ admin_user }}/.ssh/authorized_keys"
-            key_data: "{{ ssh_public_key }}"
+        admin_password: "{{ admin_password }}"
+        ssh_password_enabled: true
         managed_disk_type: StandardSSD_LRS
         os_disk_size_gb: 30
         network_interfaces: "{{ vm_name }}-nic"
@@ -87,15 +90,16 @@
           publisher: Canonical
           sku: server
           version: latest
+      no_log: true
 
     - name: Écrire l'inventaire avec l'IP de la VM
       ansible.builtin.copy:
         dest: "{{ playbook_dir }}/inventory.ini"
         content: |
           [azure]
-          {{ vm_name }} ansible_host={{ public_ip.state.ip_address }} ansible_user={{ admin_user }} ansible_ssh_private_key_file={{ ssh_key_file }}
+          {{ vm_name }} ansible_host={{ public_ip.state.ip_address }} ansible_user={{ admin_user }} ansible_connection=ssh
         mode: "0644"
 
     - name: Afficher la commande de connexion
       ansible.builtin.debug:
-        msg: "ssh -i {{ ssh_key_file }} {{ admin_user }}@{{ public_ip.state.ip_address }}"
+        msg: "ssh {{ admin_user }}@{{ public_ip.state.ip_address }}"
