@@ -1,6 +1,6 @@
 ---
 - name: Déployer l'appli 2048 avec Nginx
-  hosts: azure
+  hosts: all
   become: true
   vars:
     app_repo: https://github.com/gabrielecirulli/2048.git
