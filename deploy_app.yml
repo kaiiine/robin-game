@@ -1,0 +1,84 @@
+---
+- name: Déployer l'appli 2048 avec Nginx
+  hosts: azure
+  become: true
+  vars:
+    app_repo: https://github.com/gabrielecirulli/2048.git
+    app_dir: /var/www/2048
+
+  tasks:
+    - name: Installer Nginx et Git
+      ansible.builtin.apt:
+        name:
+          - nginx
+          - git
+        state: present
+        update_cache: true
+
+    - name: Récupérer le code de l'appli
+      ansible.builtin.git:
+        repo: "{{ app_repo }}"
+        dest: "{{ app_dir }}"
+        version: master
+        force: true
+      notify: Recharger Nginx
+
+    - name: Configurer le site Nginx
+      ansible.builtin.copy:
+        dest: /etc/nginx/sites-available/2048
+        content: |
+          server {
+              listen 80 default_server;
+              listen [::]:80 default_server;
+              root {{ app_dir }};
+              index index.html;
+              server_name _;
+              location / {
+                  try_files $uri $uri/ =404;
+              }
+          }
+        mode: "0644"
+      notify: Recharger Nginx
+
+    - name: Activer le site 2048
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/2048
+        dest: /etc/nginx/sites-enabled/2048
+        state: link
+      notify: Recharger Nginx
+
+    - name: Désactiver le site par défaut
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      notify: Recharger Nginx
+
+    - name: Vérifier la config Nginx
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Démarrer et activer Nginx au boot
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+    - name: Appliquer les changements en attente
+      ansible.builtin.meta: flush_handlers
+
+    - name: Tester que la page répond
+      ansible.builtin.uri:
+        url: http://localhost
+        return_content: true
+      register: page
+      failed_when: "'2048' not in page.content"
+
+    - name: Résultat
+      ansible.builtin.debug:
+        msg: "Appli en ligne : http://{{ ansible_host }}"
+
+  handlers:
+    - name: Recharger Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
