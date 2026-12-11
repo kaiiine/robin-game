@@ -9,13 +9,7 @@
     vm_name: vm2
     vm_size: Standard_B2ats_v2
     admin_user: azureuser
-    # Mot de passe demandé au lancement (voir vars_prompt) ou passé via -e / Ansible Vault
-    # Azure exige 12 à 123 caractères avec 3 types parmi : minuscule, majuscule, chiffre, caractère spécial
-
-  vars_prompt:
-    - name: admin_password
-      prompt: "Mot de passe administrateur de la VM"
-      private: true
+    # admin_password est fourni par le Survey du Job Template (type Password)
 
   tasks:
     - name: Réseau virtuel
